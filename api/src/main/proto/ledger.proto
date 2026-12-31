@@ -1,0 +1,91 @@
+// OWNER: M4 (replication and consistency)
+// Client-facing contract. M3's LedgerClient and the CLI depend ONLY on this file.
+syntax = "proto3";
+
+package ledger.service;
+
+option java_package = "ledger.proto.service";
+option java_multiple_files = true;
+option java_outer_classname = "LedgerProto";
+
+service LedgerService {
+  rpc Submit(SubmitRequest) returns (SubmitReply);
+  rpc Read(ReadRequest) returns (ReadReply);
+}
+
+enum OpType {
+  OP_UNSPECIFIED = 0;
+  OPEN = 1;
+  DEPOSIT = 2;
+  WITHDRAW = 3;
+  TRANSFER = 4;
+}
+
+// What the client must do for each status: see docs/CONTRACT.md section "Client-facing statuses".
+enum ReplyStatus {
+  STATUS_UNSPECIFIED = 0;
+  OK = 1;           // applied, or a duplicate of an applied request (original result returned)
+  REJECT = 2;       // committed rejection (INSUFFICIENT_FUNDS, EXISTS, NO_SUCH_ACCOUNT, INVALID)
+  NOT_LEADER = 3;   // retry at leader_hint with the SAME request_id
+  NO_LEADER = 4;    // election in progress: back off, retry elsewhere with the SAME request_id
+  NOT_READY = 5;    // reads only: node is STARTING or RECOVERING
+}
+
+enum ReadKind {
+  READ_UNSPECIFIED = 0;
+  BALANCE = 1;
+  STATEMENT = 2;
+  DIGEST = 3;
+}
+
+enum ReadMode {
+  MODE_UNSPECIFIED = 0;
+  STRONG = 1;
+  STALE = 2;
+}
+
+message SubmitRequest {
+  string client_id = 1;
+  string request_id = 2;       // unique per logical operation, REUSED on every retry
+  OpType op = 3;
+  string account = 4;          // OPEN / DEPOSIT / WITHDRAW: the account; TRANSFER: the source
+  string to_account = 5;       // TRANSFER only
+  int64 amount_cents = 6;      // money is ALWAYS integer cents (OPEN: initial balance)
+}
+
+message SubmitReply {
+  ReplyStatus status = 1;
+  string reject_reason = 2;
+  string leader_hint = 3;
+  int64 log_index = 4;
+  int64 stamp = 5;
+  int64 balance_cents = 6;     // balance of `account` after the operation
+}
+
+message ReadRequest {
+  ReadKind kind = 1;
+  ReadMode mode = 2;
+  string account = 3;
+  int64 from_stamp = 4;        // STATEMENT window, 0 = unbounded
+  int64 to_stamp = 5;          // 0 = unbounded
+}
+
+message StatementLine {
+  int64 index = 1;
+  int64 stamp = 2;
+  string request_id = 3;
+  string description = 4;
+  int64 delta_cents = 5;
+  int64 balance_cents = 6;
+}
+
+message ReadReply {
+  ReplyStatus status = 1;
+  string reject_reason = 2;
+  string leader_hint = 3;
+  bool stale = 4;              // true for STALE reads
+  int64 applied_index = 5;     // the log index this answer reflects
+  int64 balance_cents = 6;
+  repeated StatementLine lines = 7;
+  string digest = 8;           // DIGEST reads: hash of all balances at applied_index
+}
