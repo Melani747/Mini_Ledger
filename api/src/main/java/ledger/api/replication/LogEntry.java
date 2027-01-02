@@ -2,12 +2,7 @@ package ledger.api.replication;
 
 import java.util.Arrays;
 
-/**
- * One replicated log entry. {@code index} starts at 1. {@code stamp} is assigned once by the leader (M1's
- * ClusterClock) and never changes. {@code payload} is opaque to consensus.
- *
- * <p>Note: records compare arrays by identity, so equals() is overridden to compare payload contents.
- */
+
 public record LogEntry(long index, long term, long stamp, EntryType type, byte[] payload) {
 
     public static LogEntry noop(long index, long term, long stamp) {
